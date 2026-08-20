@@ -1,0 +1,43 @@
+---
+id: {{ id }}
+node_type: bug
+repo: {{ repo_name }}
+tags: [{{ tags | join(', ') }}]
+applies_to:
+  op_kind: [{{ applies_to.op_kind | join(', ') }}]
+  dtype: [{{ applies_to.dtype | join(', ') }}]
+  arch: [{{ applies_to.arch | join(', ') }}]
+  bound_class: [{{ applies_to.bound_class | join(', ') }}]
+status: {{ status }}
+commits:
+  introduced_by: [{{ introduced_by | join(', ') }}]
+  fixed_by: [{{ fixed_by | join(', ') }}]
+  superseded_by: [{{ superseded_by | join(', ') }}]
+edges:
+  related: []
+---
+# {{ title }}
+
+## Symptom
+{{ symptom }}
+
+## Root cause
+{{ root_cause }}
+
+## Fix
+{{ fix_mechanism }}
+
+## Correctness assessment
+{{ correctness_assessment }}
+
+## Pattern
+{{ pattern }}
+{% if pattern_code %}
+```{{ pattern_lang }}
+{{ pattern_code }}
+```
+{% endif %}
+## Evidence
+{% for ev in evidence -%}
+- `{{ ev.sha }}` — {{ ev.subject }} ({{ ev.role }})
+{% endfor %}

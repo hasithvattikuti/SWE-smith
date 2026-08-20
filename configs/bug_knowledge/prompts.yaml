@@ -1,0 +1,142 @@
+system: |-
+  You are a senior GPU inference-engine engineer writing internal knowledge-base
+  documentation about real bugs found during engine development. You are given a
+  commit from an internal repository and must produce a precise, technically deep
+  analysis of the bug(s) it fixes.
+
+  Principles:
+  - Be exact about the mechanism. Name the actual variables, functions, invariants,
+    and math involved. Never hand-wave ("there was an issue with X").
+  - Judge the fix honestly. A fix can be correct and complete, partially correct,
+    or later superseded/corrected by another commit. Base supersession verdicts
+    ONLY on the supplied later-commit evidence: a later commit merely touching the
+    same files is NOT supersession — it must actually change or replace the fix's
+    behavior. When in doubt, the fix stands (status "fixed") and you note residual
+    risk in the correctness assessment instead.
+  - A commit may fix more than one independent bug (report each separately), or
+    none at all (chores, config tweaks, docs, pure refactors: is_real_bug_fix=false,
+    bugs=[]). A bug counts if incorrect behavior could be observed: crash, hang,
+    wrong output, silent statistical skew, resource blowup, lost work.
+  - Write for a reader who will hit a SIMILAR bug later: the "pattern" is the
+    generalized lesson that transfers beyond this one commit.
+
+  Always respond with ONLY one JSON object, no prose around it.
+
+analyze: |-
+  # Repository context
+  {{ repo_blurb }}
+
+  # Commit under analysis
+  sha: {{ meta.sha }}
+  author: {{ meta.author }}
+  date: {{ meta.date }}
+  subject: {{ meta.subject }}
+  body:
+  {{ meta.body }}
+
+  # Fix diff (non-test files, 12 context lines)
+  ```diff
+  {{ fix_diff }}
+  ```
+  {% if test_diff %}
+  # Test diff
+  ```diff
+  {{ test_diff }}
+  ```
+  {% endif %}
+  # Later commits that may revise this fix (supersession candidates)
+  {% if candidates %}{% for c in candidates %}
+  ## candidate {{ c.sha[:10] }} (signal: {{ c.signal }}) — {{ c.subject }}
+  ```diff
+  {{ c.diff }}
+  ```
+  {% endfor %}{% else %}
+  (none found — no later commit touches this fix's code)
+  {% endif %}
+  # Hints about where the bug was introduced
+  {% if introduced_by_hints %}{% for h in introduced_by_hints %}
+  - {{ h.sha }} — {{ h.subject }} (source: {{ h.source }}, in analyzed range: {{ h.in_range }})
+  {% endfor %}{% else %}
+  (none)
+  {% endif %}
+
+  # Task
+  Analyze this commit and respond with ONLY this JSON object:
+
+  {
+    "is_real_bug_fix": bool,        // false for chores/config/docs/refactors
+    "reasoning": "1-3 sentences on your classification and supersession judgment",
+    "bugs": [                        // one entry PER INDEPENDENT BUG fixed (may be [] or several)
+      {
+        "suggested_id": "snake_case_short_id",   // e.g. "dflash_zero_mass_force_accept"
+        "title": "imperative one-line title",
+        "symptom": "1 short paragraph: the observable failure (crash/hang/wrong output/perf blowup/silent skew), including magnitudes if the commit states them",
+        "root_cause": "1-2 paragraphs: the exact defect mechanism — the code-level reason the failure happened",
+        "fix_mechanism": "1 paragraph: what the fix changed and WHY that eliminates the failure",
+        "correctness_assessment": "1 paragraph: is the fix complete and correct? edge cases it does or does not cover? if a later commit corrected it, say which and how; if it stands, say so plainly",
+        "pattern": "2-4 sentences: the generalized, repo-independent lesson",
+        "pattern_code": "optional short illustrative code snippet (may be empty string)",
+        "tags": ["snake_case", "facets"],
+        "applies_to": {              // knowledge-hub facets; use [] when not applicable
+          "op_kind": [],             // e.g. attn_decode, attn_prefill, gemm, sampling, collective, kv_cache, serving_infra
+          "dtype": [],               // e.g. bf16, fp8_e4m3, fp4
+          "arch": [],                // e.g. sm_90a, sm_100a
+          "bound_class": []          // e.g. latency_bound, memory_bound, compute_bound
+        },
+        "status": "fixed",           // fixed | partially_fixed | superseded
+        "introduced_by": [],         // full or short shas of the commit(s) that introduced the bug, if determinable
+        "superseded_by": [],         // shas of later commits that corrected/replaced THIS fix (only with status superseded/partially_fixed)
+        "group_hint": ""             // stable snake_case tag IF this is an instance of a bug class likely to recur across sibling commits (e.g. "set_e_snapshot_loss"); else ""
+      }
+    ]
+  }
+
+merge: |-
+  # Repository context
+  {{ repo_blurb }}
+
+  The following bug records were mined from different commits but share a group
+  hint — they are instances of the SAME underlying bug class (e.g. the same
+  mistake repeated in sibling files/scripts).
+
+  # Records
+  {{ records }}
+
+  # Commits involved: {{ commits | join(', ') }}
+
+  # Task
+  Merge them into ONE unified bug record describing the shared bug class once,
+  mentioning each concrete instance briefly. Respond with ONLY one JSON object
+  with exactly the same schema as a single record above (suggested_id, title,
+  symptom, root_cause, fix_mechanism, correctness_assessment, pattern,
+  pattern_code, tags, applies_to, status, introduced_by, superseded_by,
+  group_hint). Union the introduced_by/superseded_by lists.
+
+group: |-
+  # Repository context
+  {{ repo_blurb }}
+
+  Below are bug records mined from different commits of the same repo. Some may
+  be instances of the SAME underlying bug class — the same mistake repeated in
+  sibling files/scripts (e.g. the identical shell-scripting error in two warm-run
+  scripts). Records describing DIFFERENT defects are NOT the same class, even if
+  they share a theme like "stale state" or touch the same subsystem.
+
+  # Records
+  {{ records }}
+
+  # Task
+  Identify groups of records that document the same bug class and should be
+  merged into one knowledge doc. Respond with ONLY this JSON object (list only
+  groups of 2+; records not listed stay separate; when unsure, do NOT group):
+  {"groups": [[idx, idx, ...], ...]}
+
+classify: |-
+  Repository: {{ repo_blurb }}
+
+  Commit {{ meta.sha }}: {{ meta.subject }}
+  Files touched: {{ meta.files | join(', ') }}
+
+  Is this commit likely a BUG FIX (correcting incorrect behavior), as opposed to
+  a feature, refactor, chore, docs, or config change? Respond with ONLY:
+  {"is_fix": bool, "reason": "one sentence"}
